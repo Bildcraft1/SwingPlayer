@@ -1,0 +1,32 @@
+# macOS
+.DS_Store
+
+# Build output (xcodebuild -derivedDataPath build) and packaged releases
+build/
+dist/
+DerivedData/
+
+# Xcode per-user state
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Archives and exported apps
+*.xcarchive
+*.ipa
+*.dSYM
+*.dSYM.zip
+
+# Logs and crash reports
+*.log
+*.ips
+*.crash
+
+# Local tooling
+.claude/
