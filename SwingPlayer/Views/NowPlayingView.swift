@@ -11,6 +11,9 @@ struct NowPlayingView: View {
     private var lyrics: LyricsContent? { app.lyrics }
     private var hasLyrics: Bool { app.hasLyrics }
 
+    /// Moves a control from the top of the safe area up into the 52 pt title-bar strip.
+    private static let stripOffset: CGFloat = -44
+
     var body: some View {
         let player = app.player
         GeometryReader { geo in
@@ -27,29 +30,52 @@ struct NowPlayingView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(NowPlayingBackground(coverArt: player.currentSong?.coverArt).ignoresSafeArea())
+        // The top controls sit in the title-bar strip, next to the window buttons.
+        // The system toolbar is hidden while this screen is open (see
+        // ToolbarButtonsHider), otherwise it would take the clicks up there.
         .overlay(alignment: .topLeading) {
-            // Kept below the title bar strip: up there the window takes the clicks
-            // for dragging, which made the old, higher button hard to hit.
             Button { app.showNowPlaying = false } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 15, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(.white.opacity(0.14)))
-                    .padding(8)
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 44, height: 36)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .glassEffect(.regular.interactive())
             .keyboardShortcut(.cancelAction)
             .help("Chiudi (esc)")
-            .padding(.leading, 14)
-            .padding(.top, 0)
+            .padding(.leading, 92)
+            .padding(.top, Self.stripOffset)
+        }
+        .overlay(alignment: .topTrailing) {
+            @Bindable var player = app.player
+            HStack(spacing: 10) {
+                AirPlayButton(player: player.avPlayer)
+                    .frame(width: 22, height: 22)
+                Divider().frame(height: 18)
+                Slider(value: $player.volume, in: 0...1)
+                    .controlSize(.small)
+                    .tint(.white)
+                    .frame(width: 110)
+                Image(systemName: "speaker.wave.3.fill")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 36)
+            .glassEffect()
+            .onScrollWheel { player.changeVolume(by: $0) }
+            .padding(.trailing, 14)
+            .padding(.top, Self.stripOffset)
         }
         .overlay(alignment: .bottomTrailing) {
-            HStack(spacing: 6) {
-                ToggleIcon(systemImage: "quote.bubble", active: hasLyrics && !showQueue) { showQueue = false }
+            HStack(spacing: 2) {
+                ToggleIcon(systemImage: "quote.bubble.fill", active: hasLyrics && !showQueue) { showQueue = false }
                     .disabled(!hasLyrics)
                 ToggleIcon(systemImage: "list.bullet", active: !hasLyrics || showQueue) { showQueue = true }
             }
+            .padding(3)
+            .glassEffect()
             .padding(22)
         }
         .foregroundStyle(.white)
@@ -109,7 +135,7 @@ private struct ControlsColumn: View {
     @AppStorage(QualityPrefs.inNowPlaying) private var showQuality = true
 
     var body: some View {
-        @Bindable var player = app.player
+        let player = app.player
         VStack(spacing: 20) {
             Spacer(minLength: 0)
 
@@ -187,16 +213,6 @@ private struct ControlsColumn: View {
             .padding(.horizontal, 4)
             .disabled(!player.hasContent)
 
-            HStack(spacing: 10) {
-                Image(systemName: "speaker.fill").font(.system(size: 11))
-                Slider(value: $player.volume, in: 0...1)
-                    .controlSize(.small)
-                    .tint(.white)
-                Image(systemName: "speaker.wave.3.fill").font(.system(size: 11))
-            }
-            .foregroundStyle(.white.opacity(0.65))
-            .onScrollWheel { player.changeVolume(by: $0) }
-
             Spacer(minLength: 0)
         }
     }
@@ -263,8 +279,9 @@ private struct ToggleIcon: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 14, weight: .semibold))
-                .frame(width: 32, height: 32)
-                .background(.white.opacity(active ? 0.25 : 0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .frame(width: 36, height: 30)
+                .background(.white.opacity(active ? 0.28 : 0), in: Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }

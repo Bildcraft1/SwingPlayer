@@ -47,6 +47,9 @@ struct MainView: View {
             }
         }
         .toolbar(removing: .title)
+        // Opening the lyrics/queue panel made the toolbar's background turn solid
+        // and stay that way, a dark strip that also showed over Now Playing.
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .onChange(of: app.selection) { app.path = [] }
         .sheet(isPresented: $app.isAddingAccount) {
             LoginView(isSheet: true)

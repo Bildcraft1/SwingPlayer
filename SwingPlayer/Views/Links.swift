@@ -77,9 +77,10 @@ struct GoToArtistMenuItem: View {
     }
 }
 
-/// Hides the toolbar buttons (sidebar toggle, back) while Now Playing covers
-/// the window. Only the views are hidden: removing or hiding the toolbar *items* makes the
-/// toolbar re-lay itself out.
+/// Hides the whole system toolbar (sidebar toggle, back button, panel picker)
+/// while Now Playing covers the window, and lets clicks through to the controls
+/// Now Playing draws in the title-bar strip. Only the view is hidden: hiding the
+/// toolbar or its items "properly" makes the window re-lay itself out.
 struct ToolbarButtonsHider: NSViewRepresentable {
     let hidden: Bool
 
@@ -89,17 +90,12 @@ struct ToolbarButtonsHider: NSViewRepresentable {
         let hidden = hidden
         DispatchQueue.main.async {
             guard let root = view.window?.contentView?.superview else { return }
-            // Hidden as plain views: the toolbar keeps their slots, so nothing moves.
-            for viewer in Self.itemViewers(in: root) { viewer.isHidden = hidden }
+            for toolbar in Self.toolbarViews(in: root) { toolbar.isHidden = hidden }
         }
     }
 
-    private static func itemViewers(in view: NSView) -> [NSView] {
-        // The platter is the glass bubble around a button; fading only the button
-        // itself would leave an empty bubble behind.
-        let name = String(describing: type(of: view))
-        if name.contains("ToolbarPlatterView") { return [view] }
-        if name.contains("ToolbarItemViewer") { return [view] }
-        return view.subviews.flatMap(itemViewers)
+    private static func toolbarViews(in view: NSView) -> [NSView] {
+        if String(describing: type(of: view)) == "NSToolbarView" { return [view] }
+        return view.subviews.flatMap(toolbarViews)
     }
 }

@@ -5,6 +5,8 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Pulled up into the title-bar strip, level with the window buttons, so
+            // the panel's content starts right at the top instead of under a gap.
             Picker("", selection: Binding(
                 get: { app.inspector ?? .queue },
                 set: { app.inspector = $0 }
@@ -14,12 +16,19 @@ struct InspectorView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .padding(12)
+            .padding(.horizontal, 12)
+            .padding(.top, -38)
+            .padding(.bottom, 6)
 
-            switch app.inspector ?? .queue {
-            case .lyrics: LyricsPanel()
-            case .queue: QueuePanel()
+            Group {
+                switch app.inspector ?? .queue {
+                case .lyrics: LyricsPanel()
+                case .queue: QueuePanel()
+                }
             }
+            // Fills the panel even when it only holds a short message, so the
+            // picker stays pinned to the top.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(VisualEffectBackground(material: .sidebar).ignoresSafeArea())
     }
