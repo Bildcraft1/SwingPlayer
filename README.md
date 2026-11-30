@@ -1,4 +1,8 @@
-# SwingPlayer
+<p align="center">
+  <img src="SwingPlayer/Assets.xcassets/AppIcon.appiconset/icon_256.png" width="128" height="128" alt="SwingPlayer icon">
+</p>
+
+<h1 align="center">SwingPlayer</h1>
 
 A native macOS music player for [Navidrome](https://www.navidrome.org) servers, with an interface inspired by Apple Music. Written in SwiftUI.
 
