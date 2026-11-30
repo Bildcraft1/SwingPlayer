@@ -3,11 +3,14 @@ import SwiftUI
 struct SettingsView: View {
     var body: some View {
         TabView {
-            Tab("Equalizzatore", systemImage: "slider.vertical.3") {
+            Tab("Audio", systemImage: "slider.vertical.3") {
                 EqualizerSettings()
             }
-            Tab("Qualità audio", systemImage: "waveform") {
+            Tab("Aspetto", systemImage: "list.bullet.rectangle") {
                 QualitySettings()
+            }
+            Tab("Testi", systemImage: "quote.bubble") {
+                LyricsSettings()
             }
             Tab("Discord", systemImage: "bubble.left.and.bubble.right") {
                 DiscordSettings()
@@ -112,13 +115,13 @@ private struct QualitySettings: View {
                 Toggle("Coda", isOn: $inQueue)
                 Toggle("Schermata In riproduzione", isOn: $inNowPlaying)
             } header: {
-                Text("Dove mostrarla")
+                Text("Qualità audio: dove mostrarla")
             } footer: {
                 Text("Negli elenchi dei brani aggiungi la colonna «Qualità» con un clic destro sull'intestazione delle colonne.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Section("Cosa mostrare") {
+            Section("Qualità audio: cosa mostrare") {
                 Toggle("Formato (e badge Lossless / Hi-Res)", isOn: $format)
                 Toggle("Profondità di bit e frequenza di campionamento", isOn: $sampleRate)
                 Toggle("Bitrate (kbps)", isOn: $bitrate)
@@ -229,5 +232,31 @@ private struct DiscordSettings: View {
         case .rejected(let message): return String(localized: "Discord ha risposto con un errore: \(message)")
         case .off: return String(localized: "In attesa…")
         }
+    }
+}
+
+private struct LyricsSettings: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage(LyricsPrefs.lrclibEnabled) private var enabled = false
+    @AppStorage(LyricsPrefs.preferSynced) private var preferSynced = true
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Cerca i testi mancanti su LRCLIB", isOn: $enabled)
+                Toggle("Usa i testi sincronizzati di LRCLIB quando il server ha solo il testo semplice", isOn: $preferSynced)
+                    .disabled(!enabled)
+            } header: {
+                Text("Testi online")
+            } footer: {
+                Text("LRCLIB è un archivio gratuito di testi curato dalla comunità. I testi del tuo server hanno sempre la precedenza. Per ogni ricerca vengono inviati a lrclib.net titolo, artista, album e durata del brano.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(height: 240)
+        .onChange(of: enabled) { app.reloadLyrics() }
+        .onChange(of: preferSynced) { app.reloadLyrics() }
     }
 }

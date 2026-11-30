@@ -610,6 +610,22 @@
         }
       }
     },
+    "Aspetto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aspetto"
+          }
+        }
+      }
+    },
     "Attiva equalizzatore": {
       "localizations": {
         "en": {
@@ -638,6 +654,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Attiva riproduzione casuale"
+          }
+        }
+      }
+    },
+    "Audio": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio"
           }
         }
       }
@@ -830,6 +862,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cerca"
+          }
+        }
+      }
+    },
+    "Cerca i testi mancanti su LRCLIB": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look up missing lyrics on LRCLIB"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca i testi mancanti su LRCLIB"
           }
         }
       }
@@ -1698,6 +1746,22 @@
         }
       }
     },
+    "LRCLIB è un archivio gratuito di testi curato dalla comunità. I testi del tuo server hanno sempre la precedenza. Per ogni ricerca vengono inviati a lrclib.net titolo, artista, album e durata del brano.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LRCLIB is a free, community-run lyrics database. Lyrics from your server always come first. Each lookup sends the song's title, artist, album and length to lrclib.net."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LRCLIB è un archivio gratuito di testi curato dalla comunità. I testi del tuo server hanno sempre la precedenza. Per ogni ricerca vengono inviati a lrclib.net titolo, artista, album e durata del brano."
+          }
+        }
+      }
+    },
     "La coda è vuota": {
       "localizations": {
         "en": {
@@ -2322,6 +2386,38 @@
         }
       }
     },
+    "Qualità audio: cosa mostrare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio quality: what to show"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualità audio: cosa mostrare"
+          }
+        }
+      }
+    },
+    "Qualità audio: dove mostrarla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio quality: where to show it"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualità audio: dove mostrarla"
+          }
+        }
+      }
+    },
     "Questa playlist è vuota.": {
       "localizations": {
         "en": {
@@ -2741,6 +2837,38 @@
     "SwingPlayer": {
       "shouldTranslate": false
     },
+    "Testi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lyrics"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testi"
+          }
+        }
+      }
+    },
+    "Testi online": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online lyrics"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testi online"
+          }
+        }
+      }
+    },
     "Testo": {
       "localizations": {
         "en": {
@@ -2849,6 +2977,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usa"
+          }
+        }
+      }
+    },
+    "Usa i testi sincronizzati di LRCLIB quando il server ha solo il testo semplice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use LRCLIB's synced lyrics when the server only has plain text"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa i testi sincronizzati di LRCLIB quando il server ha solo il testo semplice"
           }
         }
       }

@@ -262,8 +262,27 @@ final class AppModel {
         guard lyricsSongID != song.id else { return }
         lyricsSongID = song.id
         lyrics = nil
-        let result = await client?.lyrics(for: song) ?? .unavailable
+        var result = await client?.lyrics(for: song) ?? .unavailable
+        // Optional online lookup: when the server has nothing, or only unsynced text.
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: LyricsPrefs.lrclibEnabled) {
+            let preferSynced = defaults.object(forKey: LyricsPrefs.preferSynced) as? Bool ?? true
+            switch result {
+            case .unavailable:
+                result = await LRCLib.lyrics(for: song)
+            case .plain where preferSynced:
+                if case .synced(let lines) = await LRCLib.lyrics(for: song) { result = .synced(lines) }
+            default:
+                break
+            }
+        }
         if lyricsSongID == song.id { lyrics = result }
+    }
+
+    /// Looks the current song's lyrics up again, e.g. after changing the lyrics settings.
+    func reloadLyrics() {
+        lyricsSongID = nil
+        Task { await loadLyrics(for: player.currentSong) }
     }
 
     // MARK: Keyboard
