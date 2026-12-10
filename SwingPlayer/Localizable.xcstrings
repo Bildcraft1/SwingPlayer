@@ -2290,6 +2290,22 @@
         }
       }
     },
+    "Poco prima della fine di un brano prepara i primi 20 secondi del successivo, così parte senza silenzio in mezzo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortly before a song ends, the first 20 seconds of the next one are loaded, so it starts with no silence in between."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poco prima della fine di un brano prepara i primi 20 secondi del successivo, così parte senza silenzio in mezzo."
+          }
+        }
+      }
+    },
     "Pop": {
       "localizations": {
         "en": {
@@ -2606,6 +2622,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Riproduzione casuale"
+          }
+        }
+      }
+    },
+    "Riproduzione senza pause (gapless)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gapless playback"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riproduzione senza pause (gapless)"
           }
         }
       }

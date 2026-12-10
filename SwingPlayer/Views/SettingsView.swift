@@ -26,11 +26,22 @@ struct SettingsView: View {
 private struct EqualizerSettings: View {
     @Environment(AppModel.self) private var app
 
+    @AppStorage(PlaybackPrefs.gapless) private var gapless = true
+
     private let labels = ["32", "64", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"]
 
     var body: some View {
         @Bindable var eq = app.equalizer
         VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Riproduzione senza pause (gapless)", isOn: $gapless)
+                    .toggleStyle(.switch)
+                Text("Poco prima della fine di un brano prepara i primi 20 secondi del successivo, così parte senza silenzio in mezzo.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
             HStack {
                 Toggle("Attiva equalizzatore", isOn: $eq.enabled)
                     .toggleStyle(.switch)

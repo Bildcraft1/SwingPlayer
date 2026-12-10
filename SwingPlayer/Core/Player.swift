@@ -7,6 +7,19 @@ enum RepeatMode {
     case off, all, one
 }
 
+/// Keys of the playback settings in UserDefaults.
+nonisolated enum PlaybackPrefs {
+    static let gapless = "playback.gapless"
+    /// How much of the next song is buffered ahead of time, in seconds.
+    static let preloadSeconds: Double = 20
+    /// How long before the end of a song the next one is queued up.
+    static let preloadLead: Double = 30
+
+    static var gaplessEnabled: Bool {
+        UserDefaults.standard.object(forKey: gapless) as? Bool ?? true
+    }
+}
+
 @Observable
 final class Player {
     var client: SubsonicClient?
@@ -22,13 +35,24 @@ final class Player {
     var volume: Double {
         didSet {
             avPlayer.volume = Float(volume)
+            standby.volume = Float(volume)
             UserDefaults.standard.set(volume, forKey: "volume")
         }
     }
 
-    @ObservationIgnored let avPlayer = AVPlayer()
+    /// The player you hear. Gapless playback uses two: near the end of a song
+    /// the other one loads the next song and is started on the exact instant
+    /// the current one ends, then the two swap roles.
+    private(set) var avPlayer = AVPlayer()
+    @ObservationIgnored private var standby = AVPlayer()
+    /// The next song, loaded in the standby player.
+    @ObservationIgnored private var preloaded: (index: Int, songID: String, item: AVPlayerItem)?
+    @ObservationIgnored private var prerolled = false
+    /// The standby player has been told when to start by itself.
+    @ObservationIgnored private var handoverScheduled = false
+    /// Called when the next song is queued up, so its cover can be fetched too.
+    @ObservationIgnored var onPreload: ((Song) -> Void)?
     @ObservationIgnored private var originalQueue: [Song] = []
-    @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var scrobbled = false
     @ObservationIgnored private var artwork: NSImage?
 
@@ -46,12 +70,17 @@ final class Player {
 
     init() {
         volume = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.8
-        avPlayer.volume = Float(volume)
 
-        timeObserver = avPlayer.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main
-        ) { [weak self] time in
-            MainActor.assumeIsolated { self?.tick(time) }
+        for player in [avPlayer, standby] {
+            player.volume = Float(volume)
+            player.addPeriodicTimeObserver(
+                forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main
+            ) { [weak self, weak player] time in
+                MainActor.assumeIsolated {
+                    guard let self, let player, player === self.avPlayer else { return }
+                    self.tick(time)
+                }
+            }
         }
 
         NotificationCenter.default.addObserver(
@@ -59,7 +88,7 @@ final class Player {
         ) { [weak self] note in
             let item = note.object as? AVPlayerItem
             MainActor.assumeIsolated {
-                guard let self, item === self.avPlayer.currentItem else { return }
+                guard let self, let item, item === self.avPlayer.currentItem else { return }
                 self.trackEnded()
             }
         }
@@ -125,6 +154,7 @@ final class Player {
         radio = station
         artwork = nil
         let item = AVPlayerItem(url: url)
+        discardPreload()
         avPlayer.replaceCurrentItem(with: item)
         attachEqualizer(to: item)
         avPlayer.play()
@@ -135,6 +165,7 @@ final class Player {
     }
 
     func stop() {
+        discardPreload()
         avPlayer.replaceCurrentItem(with: nil)
         queue = []
         originalQueue = []
@@ -153,6 +184,7 @@ final class Player {
     }
 
     func pause() {
+        cancelHandover()
         avPlayer.pause()
         isPlaying = false
         updateNowPlaying()
@@ -193,6 +225,7 @@ final class Player {
     }
 
     func seek(to seconds: Double) {
+        cancelHandover()
         avPlayer.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         currentTime = seconds
         updateNowPlaying()
@@ -231,11 +264,33 @@ final class Player {
     private func startCurrent() {
         guard let song = currentSong, let client else { return }
         radio = nil
-        let item = AVPlayerItem(url: client.streamURL(for: song.id))
-        avPlayer.replaceCurrentItem(with: item)
-        attachEqualizer(to: item)
+        if let ready = preloaded, ready.songID == song.id, ready.index == currentIndex {
+            // Already loaded in the other player: switch to it.
+            cancelHandover()
+            adoptStandby()
+        } else {
+            discardPreload()
+            avPlayer.replaceCurrentItem(with: makeItem(for: song, client: client))
+        }
         avPlayer.play()
         isPlaying = true
+        didStart(song, client: client)
+    }
+
+    private func makeItem(for song: Song, client: SubsonicClient) -> AVPlayerItem {
+        // By default a stream's length and positions are only estimated (FLAC
+        // was off by about a second, more after a jump): the end came late or
+        // early, jumps landed in the wrong place and the time ran past the end.
+        // Precise timing fixes all of that for a slightly slower start.
+        let asset = AVURLAsset(url: client.streamURL(for: song.id),
+                               options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let item = AVPlayerItem(asset: asset)
+        attachEqualizer(to: item)
+        return item
+    }
+
+    /// Resets everything that belongs to the song that just started.
+    private func didStart(_ song: Song, client: SubsonicClient) {
         currentTime = 0
         duration = Double(song.duration ?? 0)
         scrobbled = false
@@ -253,15 +308,103 @@ final class Player {
         }
     }
 
+    /// The song that plays when the current one ends by itself.
+    private var upcomingIndex: Int? {
+        guard let i = currentIndex, queue.indices.contains(i) else { return nil }
+        if repeatMode == .one { return i }
+        if i + 1 < queue.count { return i + 1 }
+        return repeatMode == .all ? 0 : nil
+    }
+
     private func trackEnded() {
         submitScrobbleIfNeeded()
-        if repeatMode == .one {
-            seek(to: 0)
-            avPlayer.play()
-            scrobbled = false
+        if let ready = preloaded, let client, ready.index == upcomingIndex,
+           queue[ready.index].id == ready.songID {
+            // Gapless: when scheduled, the other player has just started by itself.
+            let alreadyPlaying = handoverScheduled && standby.rate != 0
+            adoptStandby()
+            if !alreadyPlaying { avPlayer.play() }
+            currentIndex = ready.index
+            isPlaying = true
+            didStart(queue[ready.index], client: client)
+        } else if repeatMode == .one {
+            startCurrent()
         } else {
             next()
         }
+    }
+
+    // MARK: Gapless
+
+    /// Makes the standby player (holding the preloaded song) the current one.
+    private func adoptStandby() {
+        let old = avPlayer
+        avPlayer = standby
+        standby = old
+        old.pause()
+        old.replaceCurrentItem(with: nil)
+        preloaded = nil
+        prerolled = false
+        handoverScheduled = false
+        avPlayer.currentItem?.preferredForwardBufferDuration = 0
+        avPlayer.automaticallyWaitsToMinimizeStalling = true
+    }
+
+    private func discardPreload() {
+        guard preloaded != nil else { return }
+        standby.pause()
+        standby.replaceCurrentItem(with: nil)
+        preloaded = nil
+        prerolled = false
+        handoverScheduled = false
+    }
+
+    /// Takes back a scheduled start (pause or seek near the end of a song).
+    private func cancelHandover() {
+        guard handoverScheduled else { return }
+        standby.pause()
+        standby.seek(to: .zero)
+        prerolled = false
+        handoverScheduled = false
+    }
+
+    /// Near the end of a song: loads the next one in the standby player with a
+    /// small buffer, then schedules its start for the instant this one ends.
+    private func updatePreload() {
+        guard radio == nil, let client else { return }
+        var wanted: Int?
+        if PlaybackPrefs.gaplessEnabled, duration > 0, duration - currentTime <= PlaybackPrefs.preloadLead {
+            wanted = upcomingIndex
+        }
+        if let ready = preloaded, wanted != ready.index || queue[ready.index].id != ready.songID {
+            discardPreload()
+        }
+        guard let wanted else { return }
+        guard let ready = preloaded else {
+            let song = queue[wanted]
+            let item = makeItem(for: song, client: client)
+            item.preferredForwardBufferDuration = PlaybackPrefs.preloadSeconds
+            // Needed to preroll and to start at an exact time.
+            standby.automaticallyWaitsToMinimizeStalling = false
+            standby.replaceCurrentItem(with: item)
+            preloaded = (wanted, song.id, item)
+            onPreload?(song)
+            return
+        }
+        guard ready.item.status == .readyToPlay, !handoverScheduled else { return }
+        if !prerolled {
+            prerolled = true
+            standby.preroll(atRate: 1, completionHandler: nil)
+            return
+        }
+        guard isPlaying, avPlayer.rate == 1, let end = avPlayer.currentItem?.duration, end.isNumeric else { return }
+        let remaining = CMTimeSubtract(end, avPlayer.currentTime())
+        guard remaining.seconds > 0.3, remaining.seconds <= 3, let timebase = avPlayer.currentItem?.timebase else { return }
+        // The instant, on the machine's clock, at which this song reaches its end.
+        let host = CMSyncConvertTime(end, from: timebase, to: CMClockGetHostTimeClock())
+        guard host.isNumeric else { return }
+        standby.setRate(1, time: .zero, atHostTime: host)
+        handoverScheduled = true
     }
 
     private func tick(_ time: CMTime) {
@@ -274,6 +417,7 @@ final class Player {
         if duration > 0, currentTime > min(duration / 2, 240) {
             submitScrobbleIfNeeded()
         }
+        updatePreload()
     }
 
     private func submitScrobbleIfNeeded() {

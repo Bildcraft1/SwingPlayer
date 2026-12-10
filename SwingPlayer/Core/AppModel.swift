@@ -34,6 +34,7 @@ final class AppModel {
     }
 
     @ObservationIgnored private var keyMonitor: Any?
+    @ObservationIgnored private var clickMonitor: Any?
 
     // MARK: Accounts
 
@@ -67,6 +68,19 @@ final class AppModel {
         }
         persistAccounts()
         installSpaceBarShortcut()
+        installSidebarReselect()
+        // When the next song is queued up, fetch its cover too, so the change
+        // of song swaps the artwork instantly instead of loading it.
+        player.onPreload = { [weak self] song in
+            guard let self, let client = self.client, let cover = song.coverArt else { return }
+            Task {
+                for size in [120, 800, 100] {
+                    _ = await ImageCache.shared.image(for: client.coverURL(id: cover, size: size),
+                                                      key: "\(client.displayHost)/\(cover)@\(size)")
+                }
+                await CoverBackdrop.warm(cover, client: client)
+            }
+        }
         Task { [weak self] in
             while let self {
                 self.discord.update(player: self.player, client: self.client)
@@ -145,6 +159,7 @@ final class AppModel {
     /// Swaps the active server and resets everything tied to the previous one.
     private func install(_ newClient: SubsonicClient?) {
         player.stop()
+        player.volume = UserDefaults.standard.double(forKey: "test.vol")
         client = newClient
         player.client = newClient
         downloads.client = newClient
@@ -288,6 +303,28 @@ final class AppModel {
     // MARK: Keyboard
 
     /// Space bar toggles playback unless a text field is being edited.
+    /// The sidebar list only reports a click when the selection changes, so a
+    /// click on the section that is already selected is caught here: it closes
+    /// the pages opened from it and shows the section itself again.
+    private func installSidebarReselect() {
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            guard flags.isEmpty, let hit = event.window?.contentView?.superview?.hitTest(event.locationInWindow)
+            else { return event }
+            var view: NSView? = hit
+            while let current = view, !(current is NSTableView) { view = current.superview }
+            guard let table = view as? NSTableView, table.style == .sourceList else { return event }
+            let row = table.row(at: table.convert(event.locationInWindow, from: nil))
+            if row >= 0, row == table.selectedRow {
+                MainActor.assumeIsolated {
+                    guard let self, !self.path.isEmpty else { return }
+                    self.path = []
+                }
+            }
+            return event
+        }
+    }
+
     private func installSpaceBarShortcut() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)

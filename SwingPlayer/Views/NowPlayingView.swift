@@ -14,6 +14,10 @@ struct NowPlayingView: View {
     /// Moves a control from the top of the safe area up into the 52 pt title-bar strip.
     private static let stripOffset: CGFloat = -44
 
+    private static func setWindowMovable(_ movable: Bool) {
+        for window in NSApp.windows where window.canBecomeMain { window.isMovable = movable }
+    }
+
     var body: some View {
         let player = app.player
         GeometryReader { geo in
@@ -65,6 +69,10 @@ struct NowPlayingView: View {
             .frame(height: 36)
             .glassEffect()
             .onScrollWheel { player.changeVolume(by: $0) }
+            // These controls sit in the title-bar strip, where a press also drags
+            // the window: dragging the volume moved the whole app instead.
+            .onHover { inside in Self.setWindowMovable(!inside) }
+            .onDisappear { Self.setWindowMovable(true) }
             .padding(.trailing, 14)
             .padding(.top, Self.stripOffset)
         }
@@ -230,8 +238,6 @@ private struct ControlsColumn: View {
         Group {
             if let song = player.currentSong {
                 CoverArtView(coverArt: song.coverArt, size: 800, cornerRadius: 12)
-                    .id(song.coverArt)
-                    .transition(.opacity)
                     .onTapGesture { if let id = song.albumId { app.open(.album(id)) } }
                     .help("Vai all'album")
             } else {
@@ -346,6 +352,8 @@ struct CoverBackdrop: View {
     var animated = false
     var shade: [Color] = [.black.opacity(0.2), .black.opacity(0.05), .black.opacity(0.35)]
     @State private var palette: CoverPalette.Result?
+    /// Counts palette changes, to stack each new one above the previous.
+    @State private var generation = 0
 
     /// Palettes already computed, so reopening Now Playing shows colours instantly.
     private static var cache: [String: CoverPalette.Result] = [:]
@@ -382,17 +390,28 @@ struct CoverBackdrop: View {
                                      colors: palette.colors, smoothsColors: true)
                     }
                 }
-                .id(palette.id)
-                .transition(.opacity)
+                // Keyed by the colours, not the cover: songs of one album have
+                // their own cover ids but the same picture, so nothing changes.
+                // A new palette fades in over the old one, which only leaves once
+                // covered; fading both at once dipped to the dark base in between.
+                .id(palette.colors)
+                .zIndex(Double(generation))
+                .transition(.asymmetric(
+                    insertion: .opacity,
+                    removal: .opacity.animation(.linear(duration: 0.05).delay(1.0))))
             }
             // Keeps white text legible on bright covers.
             LinearGradient(colors: shade, startPoint: .top, endPoint: .bottom)
+                .zIndex(.greatestFiniteMagnitude)
         }
-        .animation(.easeInOut(duration: 1.0), value: palette?.id)
+        .animation(.easeInOut(duration: 1.0), value: palette?.colors)
         .task(id: coverArt) {
             guard let coverArt else { palette = nil; return }
             await Self.warm(coverArt, client: app.client)
-            if !Task.isCancelled, let cached = Self.cache[coverArt] { palette = cached }
+            if !Task.isCancelled, let cached = Self.cache[coverArt], cached.colors != palette?.colors {
+                generation += 1
+                palette = cached
+            }
         }
     }
 }

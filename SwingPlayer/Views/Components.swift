@@ -10,13 +10,16 @@ struct CoverArtView: View {
     var circular = false
     var placeholder = "music.note"
 
-    @State private var loaded: NSImage?
+    /// The image on screen and the key it belongs to. It stays up while the
+    /// next cover loads, so changing song never flashes the placeholder.
+    @State private var shown: (key: String, image: NSImage)?
 
     /// Includes the server host so covers from different accounts never collide.
     private var key: String? { coverArt.map { "\(app.client?.displayHost ?? "")/\($0)@\(size)" } }
 
     var body: some View {
-        let image = loaded ?? key.flatMap { ImageCache.shared.cached($0) }
+        let fresh = key.flatMap { ImageCache.shared.cached($0) }
+        let image = (shown?.key == key ? shown?.image : nil) ?? fresh ?? shown?.image
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay {
@@ -39,12 +42,11 @@ struct CoverArtView: View {
                     .stroke(.primary.opacity(0.08), lineWidth: 0.5)
             }
             .task(id: key) {
-                guard let coverArt, let key, let client = app.client else { loaded = nil; return }
-                if let cached = ImageCache.shared.cached(key) { loaded = cached; return }
-                loaded = nil
+                guard let coverArt, let key, let client = app.client else { shown = nil; return }
+                if let cached = ImageCache.shared.cached(key) { shown = (key, cached); return }
                 let image = await ImageCache.shared.image(for: client.coverURL(id: coverArt, size: size), key: key)
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.25)) { loaded = image }
+                withAnimation(.easeOut(duration: 0.25)) { shown = image.map { (key, $0) } }
             }
     }
 }
