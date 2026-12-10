@@ -11,8 +11,13 @@ struct NowPlayingView: View {
     private var lyrics: LyricsContent? { app.lyrics }
     private var hasLyrics: Bool { app.hasLyrics }
 
-    /// Moves a control from the top of the safe area up into the 52 pt title-bar strip.
-    private static let stripOffset: CGFloat = -44
+    /// Height of the title-bar strip. The whole screen extends under it, so the
+    /// controls placed there are inside the sheet and slide with it; when they
+    /// were pushed up from below with a negative offset they stuck out above the
+    /// sheet's edge while it opened and closed.
+    private static let stripHeight: CGFloat = 52
+    /// Top inset of a control inside the strip.
+    private static let stripOffset: CGFloat = 8
 
     private static func setWindowMovable(_ movable: Bool) {
         for window in NSApp.windows where window.canBecomeMain { window.isMovable = movable }
@@ -20,19 +25,21 @@ struct NowPlayingView: View {
 
     var body: some View {
         let player = app.player
-        GeometryReader { geo in
-            HStack(spacing: 64) {
-                ControlsColumn()
-                    .frame(width: min(400, geo.size.width * 0.38))
-                rightColumn
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .opacity(appeared ? 1 : 0)
-            }
-            .padding(.horizontal, 64)
-            .padding(.top, 8)
-            .padding(.bottom, 40)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // No GeometryReader here: it learns its size a moment after the screen
+        // appears, and inside the opening animation that made the left column
+        // grow from nothing (the progress bar and "…" flew in from the corner).
+        HStack(spacing: 64) {
+            ControlsColumn()
+                .containerRelativeFrame(.horizontal) { width, _ in min(400, width * 0.38) }
+            rightColumn
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(appeared ? 1 : 0)
         }
+        .padding(.horizontal, 64)
+        .padding(.top, 8)
+        .padding(.bottom, 40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, Self.stripHeight)
         .background(NowPlayingBackground(coverArt: player.currentSong?.coverArt).ignoresSafeArea())
         // The top controls sit in the title-bar strip, next to the window buttons.
         // The system toolbar is hidden while this screen is open (see
@@ -94,6 +101,7 @@ struct NowPlayingView: View {
         .task(id: player.currentSong?.id) {
             await app.loadLyrics(for: player.currentSong)
         }
+        .ignoresSafeArea(.container, edges: .top)
     }
 
     @ViewBuilder private var rightColumn: some View {
@@ -297,31 +305,34 @@ private struct LargeScrubber: View {
     @Environment(AppModel.self) private var app
     @State private var dragValue: Double?
     @State private var hovering = false
+    @State private var width: CGFloat = 1
 
     var body: some View {
         let player = app.player
         let total = max(player.duration, 0.001)
         let value = min(dragValue ?? player.currentTime, total)
         VStack(spacing: 5) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.2))
-                    Capsule().fill(.white.opacity(hovering || dragValue != nil ? 0.95 : 0.7))
-                        .frame(width: geo.size.width * CGFloat(value / total))
-                        .animation(dragValue == nil ? .linear(duration: 0.25) : nil, value: value)
-                }
-                .frame(height: hovering || dragValue != nil ? 8 : 5)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { g in dragValue = min(max(g.location.x / geo.size.width, 0), 1) * total }
-                        .onEnded { _ in
-                            if let dragValue { player.seek(to: dragValue) }
-                            dragValue = nil
-                        }
-                )
+            // Drawn as shapes instead of sized through a GeometryReader: that
+            // one learns its width a moment after appearing, and inside the
+            // opening animation the bar flew in from the corner.
+            ZStack {
+                Capsule().fill(.white.opacity(0.2))
+                BarFill(fraction: value / total)
+                    .fill(.white.opacity(hovering || dragValue != nil ? 0.95 : 0.7))
+                    .animation(dragValue == nil ? .linear(duration: 0.25) : nil, value: value)
             }
+            .frame(height: hovering || dragValue != nil ? 8 : 5)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { g in dragValue = min(max(g.location.x / max(width, 1), 0), 1) * total }
+                    .onEnded { _ in
+                        if let dragValue { player.seek(to: dragValue) }
+                        dragValue = nil
+                    }
+            )
             .frame(height: 12)
             HStack {
                 Text(formatTime(value))
@@ -332,6 +343,20 @@ private struct LargeScrubber: View {
             .foregroundStyle(.white.opacity(0.55))
         }
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
+    }
+}
+
+/// The played part of the progress bar: a capsule as wide as `fraction` of the track.
+private struct BarFill: Shape {
+    var fraction: Double
+    var animatableData: Double {
+        get { fraction }
+        set { fraction = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let width = rect.width * min(max(fraction, 0), 1)
+        return Capsule().path(in: CGRect(x: rect.minX, y: rect.minY, width: width, height: rect.height))
     }
 }
 
